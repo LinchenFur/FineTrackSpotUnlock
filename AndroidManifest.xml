@@ -10,7 +10,7 @@
         <meta-data android:name="xposedmodule" android:value="true" />
         <meta-data
             android:name="xposeddescription"
-            android:value="Enables the GMS Fast Pair SPOT integration gate for Find Hub tracker pairing." />
+            android:value="解锁 Google Play 服务中 Fast Pair 与 Find Hub (SPOT) 追踪器配对及半屏 UI 门控，附带网络模式同步与诊断日志。" />
         <meta-data android:name="xposedminversion" android:value="93" />
         <meta-data android:name="xposedscope" android:resource="@array/xposed_scope" />
     </application>

@@ -18,7 +18,7 @@ if (-not $XposedApiJar) {
     }
 }
 
-$manifest = [xml](Get-Content (Join-Path $root 'AndroidManifest.xml'))
+$manifest = [xml](Get-Content -Encoding UTF8 (Join-Path $root 'AndroidManifest.xml'))
 $verName = $manifest.manifest.versionName
 $androidJar = Get-ChildItem (Join-Path $SdkRoot 'platforms\android-*\android.jar') | Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
 $btDir = Get-ChildItem (Join-Path $SdkRoot 'build-tools\*') | Sort-Object Name -Descending | Select-Object -First 1 -ExpandProperty FullName
