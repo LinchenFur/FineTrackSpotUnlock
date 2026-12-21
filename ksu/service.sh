@@ -1,7 +1,7 @@
 #!/system/bin/sh
 MODDIR=${0%/*}
 APK="$MODDIR/FineTrackSpotUnlock.apk"
-TARGET_VCODE=8
+TARGET_VCODE=9
 
 (
     until [ "$(getprop sys.boot_completed)" = "1" ]; do

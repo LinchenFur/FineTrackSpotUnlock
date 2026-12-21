@@ -6,6 +6,7 @@
   let lastLogs = { lspd: "", uwb: "" };
   let toastTimer = null;
   let currentUwbEnabled = false;
+  let currentWifiBssid = "";
 
   function initInsets() {
     if (!window.ksu) {
@@ -186,6 +187,10 @@
       'echo "SE=$(ls -Z /vendor/etc/uwb/regions.conf 2>&1)"',
       'dumpsys uwb 2>/dev/null | grep -E "Device state =|mCountryCodeStatus:|settings_toggle=" | head -n 6',
       'dumpsys ranging 2>/dev/null | grep -A 3 "technology UWB" | head -n 5',
+      'echo "===BSSID==="',
+      'echo "BLOCKED=$(settings get global finetrack_spotunlock_blocked_bssids 2>/dev/null)"',
+      'cmd wifi status 2>/dev/null | grep -m1 "WifiInfo:"',
+      'dumpsys location 2>/dev/null | grep -m1 "last location=Location\\[fused" || dumpsys location 2>/dev/null | grep -m1 "last location=Location\\[network"',
       'echo "===UWBLOG==="',
       'logcat -d -t 500 2>/dev/null | grep -iE "qorvo|UwbServiceCore|UwbCountryCode|regions.conf" | tail -n 50',
     ].join("\n");
@@ -254,6 +259,25 @@
         setBadge("badge-uwb", "UWB 正常", "ok");
       } else {
         setBadge("badge-uwb", hasVendorCtx ? "UWB 未启用" : "SELinux 标签异常", "err");
+      }
+
+      const bssidRaw = sec.BSSID || "";
+      const blockedRaw = ((bssidRaw.match(/BLOCKED=(.*)/) || [])[1] || "").replace(/^null$/, "").trim();
+      const ssidMatch = bssidRaw.match(/SSID:\s*"([^"]*)"/);
+      const bssidMatch = bssidRaw.match(/BSSID:\s*([0-9a-fA-F:]{17})/);
+      const locMatch = bssidRaw.match(/Location\[\w+\s+([-0-9.,]+)/);
+      currentWifiBssid = bssidMatch ? bssidMatch[1].toLowerCase() : "";
+
+      setText("val-wifi-cur", ssidMatch ? `${ssidMatch[1]} (${currentWifiBssid || "无"})` : (currentWifiBssid || "未连接"));
+      setText("val-loc-cur", locMatch ? locMatch[1] : "暂无定位");
+      const inputEl = document.getElementById("input-bssids");
+      if (document.activeElement !== inputEl) {
+        inputEl.value = blockedRaw;
+      }
+      if (blockedRaw) {
+        setBadge("badge-bssid", "已启用过滤", "ok");
+      } else {
+        setBadge("badge-bssid", "未配置", "");
       }
 
       renderLogTab();
@@ -340,6 +364,35 @@
           : `cmd uwb force-country-code enabled ${cc} && sleep 1`;
         runAction(chip, cmd, cc === "auto" ? "已恢复自动 UWB 国家码" : `已设置 UWB 国家码为 ${cc}`);
       });
+    });
+
+    document.getElementById("btn-fill-cur-bssid").addEventListener("click", () => {
+      if (!currentWifiBssid || currentWifiBssid.length < 15) {
+        showToast("未检测到当前连接的 Wi-Fi BSSID", true);
+        return;
+      }
+      const prefix = currentWifiBssid.slice(0, 15);
+      const inputEl = document.getElementById("input-bssids");
+      const parts = inputEl.value.split(/[,;\s]+/).map((s) => s.trim().toLowerCase()).filter(Boolean);
+      if (!parts.includes(prefix)) parts.push(prefix);
+      inputEl.value = parts.join(",");
+    });
+
+    document.getElementById("btn-save-bssid").addEventListener("click", (e) => {
+      const val = document.getElementById("input-bssids").value.trim().replace(/[^0-9a-fA-F:,;\s]/g, "");
+      const cmd = val
+        ? `settings put global finetrack_spotunlock_blocked_bssids '${val}' && rm -f /data/data/com.google.android.gms/files/nlp_ash /data/data/com.google.android.gms/files/nlp_acd && am force-stop com.google.android.gms && sleep 2`
+        : `settings delete global finetrack_spotunlock_blocked_bssids && rm -f /data/data/com.google.android.gms/files/nlp_ash /data/data/com.google.android.gms/files/nlp_acd && am force-stop com.google.android.gms && sleep 2`;
+      runAction(e.currentTarget, cmd, val ? "已保存过滤规则并重启 GMS 定位" : "已清空过滤规则并重启 GMS 定位");
+    });
+
+    document.getElementById("btn-clear-bssid").addEventListener("click", (e) => {
+      document.getElementById("input-bssids").value = "";
+      runAction(
+        e.currentTarget,
+        "settings delete global finetrack_spotunlock_blocked_bssids && rm -f /data/data/com.google.android.gms/files/nlp_ash /data/data/com.google.android.gms/files/nlp_acd && am force-stop com.google.android.gms && sleep 2",
+        "已清空 BSSID 过滤"
+      );
     });
 
     document.getElementById("tab-lspd").addEventListener("click", () => {

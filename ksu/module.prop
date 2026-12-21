@@ -1,6 +1,6 @@
 id=finetrack_spot_unlock
 name=FineTrack SPOT Unlock
-version=v1.7
-versionCode=8
+version=v1.8
+versionCode=9
 author=LinchenFur
-description=解锁受限地区的 Google Find Hub / Fast Pair SPOT 追踪器配对，附带 KernelSU WebUI 状态诊断与 Pixel UWB SELinux 修复。
+description=解锁受限地区的 Google Find Hub / Fast Pair SPOT 追踪器配对，附带 KernelSU WebUI 状态诊断、Pixel UWB SELinux 修复与 Wi-Fi BSSID 定位过滤。

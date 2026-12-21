@@ -129,6 +129,38 @@
       <article class="card">
         <div class="card-head">
           <div>
+            <h2>Wi-Fi 定位 BSSID 过滤</h2>
+            <p class="card-sub">屏蔽被 Google 无线库污染错位的路由器 BSSID，防止定位飘往海外</p>
+          </div>
+          <span class="badge" id="badge-bssid">未配置</span>
+        </div>
+
+        <dl class="kv-grid">
+          <div>
+            <dt>当前连接 Wi-Fi / BSSID</dt>
+            <dd id="val-wifi-cur">--</dd>
+          </div>
+          <div>
+            <dt>当前系统网络定位</dt>
+            <dd id="val-loc-cur">--</dd>
+          </div>
+        </dl>
+
+        <div class="input-block">
+          <label for="input-bssids" class="cc-label">屏蔽前缀列表（逗号分隔，例如 <code>cc:2d:21:9e:bd:</code>）：</label>
+          <input id="input-bssids" class="text-input" type="text" placeholder="留空则不屏蔽，例如 cc:2d:21:9e:bd:" autocomplete="off" spellcheck="false" />
+        </div>
+
+        <div class="action-row">
+          <button id="btn-save-bssid" class="btn primary" type="button">保存并清理定位缓存</button>
+          <button id="btn-fill-cur-bssid" class="btn" type="button">屏蔽当前路由前缀</button>
+          <button id="btn-clear-bssid" class="btn" type="button">清空过滤</button>
+        </div>
+      </article>
+
+      <article class="card">
+        <div class="card-head">
+          <div>
             <h2>实时诊断日志</h2>
             <p class="card-sub">来自 LSPosed 模块日志与 Android UWB/HAL 系统日志</p>
           </div>

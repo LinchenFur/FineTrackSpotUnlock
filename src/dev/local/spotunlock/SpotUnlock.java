@@ -1,13 +1,20 @@
 package dev.local.spotunlock;
 
+import android.app.AndroidAppHelper;
 import android.app.Application;
 import android.app.Instrumentation;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.pm.PackageManager;
+import android.net.wifi.ScanResult;
+import android.os.SystemClock;
+import android.provider.Settings;
 import android.util.Log;
 
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -41,7 +48,13 @@ public final class SpotUnlock implements IXposedHookLoadPackage {
             "com.google.android.gms.nearby.discovery.fastpair.slice.FastPairSliceProvider",
             "com.google.android.gms.nearby.discovery.service.DiscoveryService",
             "com.google.android.gms.nearby.discovery.devices.DevicesListActivity"));
+    private static final String PREF_BLOCKED_BSSIDS = "finetrack_spotunlock_blocked_bssids";
+    private static final String REDACTED_BSSID = "02:00:00:00:00:00";
+    private static final long BSSID_CACHE_TTL_MS = 5000L;
+    private static final AtomicBoolean WIFI_FILTER_LOGGED = new AtomicBoolean();
     private static volatile Application settingsApplication;
+    private static volatile long bssidCacheAtMs;
+    private static volatile String[] cachedBlockedBssids = new String[0];
 
     @Override
     public void handleLoadPackage(final XC_LoadPackage.LoadPackageParam lpparam) {
@@ -75,6 +88,9 @@ public final class SpotUnlock implements IXposedHookLoadPackage {
         }
         if (isUiProcess) {
             observeUiState(lpparam);
+        }
+        if (isMainProcess || isPersistentProcess) {
+            installWifiBssidFilter(lpparam);
         }
         if (isMainProcess) {
             observeSpotProvisioning(lpparam);
@@ -465,5 +481,238 @@ public final class SpotUnlock implements IXposedHookLoadPackage {
         } catch (final Throwable t) {
             XposedBridge.log(TAG + ": pairing outcome observer failed: " + t);
         }
+    }
+
+    /**
+     * Filters user-configured poisoned Wi-Fi BSSID prefixes out of GMS network
+     * location inputs (WifiScanner / WifiManager / WifiInfo) without requiring
+     * changes to the router firmware. Rules are stored in Settings.Global key
+     * "finetrack_spotunlock_blocked_bssids" (comma/newline separated prefixes).
+     */
+    private static void installWifiBssidFilter(final XC_LoadPackage.LoadPackageParam lpparam) {
+        final ClassLoader loader = lpparam.classLoader;
+        final String proc = lpparam.processName;
+        int hooked = 0;
+
+        try {
+            final Class<?> scanDataClass = XposedHelpers.findClassIfExists(
+                    "android.net.wifi.WifiScanner$ScanData", loader);
+            if (scanDataClass != null) {
+                XposedBridge.hookAllMethods(scanDataClass, "getResults", new XC_MethodHook() {
+                    @Override
+                    protected void afterHookedMethod(final MethodHookParam param) {
+                        if (param.hasThrowable()) {
+                            return;
+                        }
+                        final Object res = param.getResult();
+                        if (!(res instanceof ScanResult[])) {
+                            return;
+                        }
+                        final ScanResult[] filtered = filterScanArray((ScanResult[]) res, proc, "ScanData.getResults");
+                        if (filtered != res) {
+                            param.setResult(filtered);
+                        }
+                    }
+                });
+                hooked++;
+            }
+        } catch (final Throwable t) {
+            XposedBridge.log(TAG + ": [" + proc + "] ScanData.getResults hook failed: " + t);
+        }
+
+        try {
+            final Class<?> wifiScannerClass = XposedHelpers.findClassIfExists(
+                    "android.net.wifi.WifiScanner", loader);
+            if (wifiScannerClass != null) {
+                XposedBridge.hookAllMethods(wifiScannerClass, "getSingleScanResults", new XC_MethodHook() {
+                    @Override
+                    protected void afterHookedMethod(final MethodHookParam param) {
+                        if (param.hasThrowable()) {
+                            return;
+                        }
+                        final Object res = param.getResult();
+                        if (!(res instanceof List<?>)) {
+                            return;
+                        }
+                        final List<?> filtered = filterScanList((List<?>) res, proc, "WifiScanner.getSingleScanResults");
+                        if (filtered != res) {
+                            param.setResult(filtered);
+                        }
+                    }
+                });
+                hooked++;
+            }
+        } catch (final Throwable t) {
+            XposedBridge.log(TAG + ": [" + proc + "] WifiScanner hook failed: " + t);
+        }
+
+        try {
+            final Class<?> wifiManagerClass = XposedHelpers.findClassIfExists(
+                    "android.net.wifi.WifiManager", loader);
+            if (wifiManagerClass != null) {
+                XposedBridge.hookAllMethods(wifiManagerClass, "getScanResults", new XC_MethodHook() {
+                    @Override
+                    protected void afterHookedMethod(final MethodHookParam param) {
+                        if (param.hasThrowable()) {
+                            return;
+                        }
+                        final Object res = param.getResult();
+                        if (!(res instanceof List<?>)) {
+                            return;
+                        }
+                        final List<?> filtered = filterScanList((List<?>) res, proc, "WifiManager.getScanResults");
+                        if (filtered != res) {
+                            param.setResult(filtered);
+                        }
+                    }
+                });
+                hooked++;
+            }
+        } catch (final Throwable t) {
+            XposedBridge.log(TAG + ": [" + proc + "] WifiManager.getScanResults hook failed: " + t);
+        }
+
+        try {
+            final Class<?> wifiInfoClass = XposedHelpers.findClassIfExists(
+                    "android.net.wifi.WifiInfo", loader);
+            if (wifiInfoClass != null) {
+                XposedBridge.hookAllMethods(wifiInfoClass, "getBSSID", new XC_MethodHook() {
+                    @Override
+                    protected void afterHookedMethod(final MethodHookParam param) {
+                        if (param.hasThrowable()) {
+                            return;
+                        }
+                        final Object res = param.getResult();
+                        if (!(res instanceof String)) {
+                            return;
+                        }
+                        final String bssid = (String) res;
+                        if (isBlockedBssid(bssid, getBlockedBssidRules())) {
+                            if (WIFI_FILTER_LOGGED.compareAndSet(false, true)) {
+                                XposedBridge.log(TAG + ": [" + proc + "] masked WifiInfo.getBSSID -> " + REDACTED_BSSID);
+                            }
+                            param.setResult(REDACTED_BSSID);
+                        }
+                    }
+                });
+                hooked++;
+            }
+        } catch (final Throwable t) {
+            XposedBridge.log(TAG + ": [" + proc + "] WifiInfo.getBSSID hook failed: " + t);
+        }
+
+        XposedBridge.log(TAG + ": [" + proc + "] hooked Wi-Fi NLP BSSID filter targets=" + hooked);
+    }
+
+    private static String[] getBlockedBssidRules() {
+        final long now = SystemClock.elapsedRealtime();
+        if (now - bssidCacheAtMs < BSSID_CACHE_TTL_MS) {
+            return cachedBlockedBssids;
+        }
+        String raw = null;
+        try {
+            Context ctx = settingsApplication;
+            if (ctx == null) {
+                ctx = AndroidAppHelper.currentApplication();
+            }
+            if (ctx != null) {
+                raw = Settings.Global.getString(ctx.getContentResolver(), PREF_BLOCKED_BSSIDS);
+            }
+        } catch (final Throwable ignored) {
+            return cachedBlockedBssids;
+        }
+        final String[] parsed;
+        if (raw == null || raw.trim().isEmpty()) {
+            parsed = new String[0];
+        } else {
+            final String[] parts = raw.split("[,;\\s]+");
+            final List<String> list = new ArrayList<>(parts.length);
+            for (final String p : parts) {
+                final String norm = p.trim().toLowerCase(Locale.ROOT);
+                if (!norm.isEmpty()) {
+                    list.add(norm);
+                }
+            }
+            parsed = list.toArray(new String[0]);
+        }
+        cachedBlockedBssids = parsed;
+        bssidCacheAtMs = now;
+        return parsed;
+    }
+
+    private static boolean isBlockedBssid(final String bssid, final String[] rules) {
+        if (bssid == null || rules.length == 0) {
+            return false;
+        }
+        final String norm = bssid.trim().toLowerCase(Locale.ROOT);
+        for (final String rule : rules) {
+            if (norm.startsWith(rule)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static ScanResult[] filterScanArray(final ScanResult[] input, final String proc, final String source) {
+        final String[] rules = getBlockedBssidRules();
+        if (rules.length == 0 || input.length == 0) {
+            return input;
+        }
+        List<ScanResult> kept = null;
+        for (int i = 0; i < input.length; i++) {
+            final ScanResult sr = input[i];
+            if (sr != null && isBlockedBssid(sr.BSSID, rules)) {
+                if (kept == null) {
+                    kept = new ArrayList<>(input.length);
+                    for (int j = 0; j < i; j++) {
+                        kept.add(input[j]);
+                    }
+                }
+                continue;
+            }
+            if (kept != null) {
+                kept.add(sr);
+            }
+        }
+        if (kept == null) {
+            return input;
+        }
+        if (WIFI_FILTER_LOGGED.compareAndSet(false, true)) {
+            XposedBridge.log(TAG + ": [" + proc + "] filtered poisoned Wi-Fi BSSID via " + source
+                    + " (" + input.length + " -> " + kept.size() + ")");
+        }
+        return kept.toArray(new ScanResult[0]);
+    }
+
+    private static List<?> filterScanList(final List<?> input, final String proc, final String source) {
+        final String[] rules = getBlockedBssidRules();
+        if (rules.length == 0 || input.isEmpty()) {
+            return input;
+        }
+        List<Object> kept = null;
+        for (int i = 0; i < input.size(); i++) {
+            final Object item = input.get(i);
+            final String bssid = (item instanceof ScanResult) ? ((ScanResult) item).BSSID : null;
+            if (isBlockedBssid(bssid, rules)) {
+                if (kept == null) {
+                    kept = new ArrayList<>(input.size());
+                    for (int j = 0; j < i; j++) {
+                        kept.add(input.get(j));
+                    }
+                }
+                continue;
+            }
+            if (kept != null) {
+                kept.add(item);
+            }
+        }
+        if (kept == null) {
+            return input;
+        }
+        if (WIFI_FILTER_LOGGED.compareAndSet(false, true)) {
+            XposedBridge.log(TAG + ": [" + proc + "] filtered poisoned Wi-Fi BSSID via " + source
+                    + " (" + input.size() + " -> " + kept.size() + ")");
+        }
+        return kept;
     }
 }

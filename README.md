@@ -27,7 +27,11 @@
 
 > 注：能否使用 UWB 精确指向查找取决于**追踪器硬件本身是否内置 UWB 芯片**。例如绿联 FineTrack G 硬件仅支持 BLE 蓝牙定位、响铃与近场信号强度估算，不支持 UWB 方向箭头；只有搭配支持 Google Find Hub UWB 的硬件标签（如 Motorola Moto Tag）时才会启用 UWB 精确查找。
 
-## 实测结果（v1.7）
+### 4. Wi-Fi 定位 BSSID 过滤（v1.8 新增）
+如果周围存在在 Google 无线定位库中被错位到海外/异地的路由器 BSSID，可通过 WebUI 的「Wi-Fi 定位 BSSID 过滤」卡片配置屏蔽前缀（写入 `Settings.Global` 键 `finetrack_spotunlock_blocked_bssids`，不硬编码任何个人设备 MAC）。
+模块会在 GMS `com.google.android.gms`（及 `.persistent`）中拦截 `WifiScanner$ScanData.getResults`、`WifiScanner.getSingleScanResults`、`WifiManager.getScanResults` 与 `WifiInfo.getBSSID`，仅在网络定位输入侧过滤匹配前缀的热点，不影响正常 Wi-Fi 连接。
+
+## 实测结果（v1.7 / v1.8）
 
 在 Pixel 9 Pro（Android 17 / GMS `26.49.34`）+ UGREEN FineTrack G（固件 `1.3.5`）上实测通过完整配对与 Find Hub 绑定流程：
 
@@ -57,8 +61,8 @@
 ```
 
 构建完成后将生成：
-- `build/FineTrackSpotUnlock-v1.7.apk`
-- `dist/FineTrackSpotUnlock-KSU-v1.7.zip`
+- `build/FineTrackSpotUnlock-v1.8.apk`
+- `dist/FineTrackSpotUnlock-KSU-v1.8.zip`
 
 ## 免责声明与参考
 
