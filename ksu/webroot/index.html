@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>FineTrack SPOT Unlock</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="title-block">
+        <div class="eyebrow">KernelSU + LSPosed</div>
+        <h1>FineTrack SPOT Unlock</h1>
+      </div>
+      <button id="btn-refresh" class="icon-btn" type="button" aria-label="刷新状态">
+        <span class="btn-dot" aria-hidden="true"></span>
+        <span>刷新</span>
+      </button>
+    </header>
+
+    <section class="summary-strip" id="summary-strip">
+      <div class="summary-item">
+        <span class="summary-label">模块版本</span>
+        <strong id="sum-apk">--</strong>
+      </div>
+      <div class="summary-item">
+        <span class="summary-label">GMS 主进程</span>
+        <strong id="sum-gms">--</strong>
+      </div>
+      <div class="summary-item">
+        <span class="summary-label">GMS UI 进程</span>
+        <strong id="sum-ui">--</strong>
+      </div>
+      <div class="summary-item">
+        <span class="summary-label">UWB 状态</span>
+        <strong id="sum-uwb">--</strong>
+      </div>
+    </section>
+
+    <main class="cards">
+      <article class="card">
+        <div class="card-head">
+          <div>
+            <h2>Fast Pair &amp; Find Hub (SPOT)</h2>
+            <p class="card-sub">追踪器配对门控、网络模式与进程注入状态</p>
+          </div>
+          <span class="badge" id="badge-spot">检测中</span>
+        </div>
+
+        <dl class="kv-grid">
+          <div>
+            <dt>APK 安装状态</dt>
+            <dd id="val-apk">--</dd>
+          </div>
+          <div>
+            <dt>GMS 运行 PID</dt>
+            <dd id="val-pids">--</dd>
+          </div>
+          <div>
+            <dt>SPOT 门控 (klnm.N / kjia.b)</dt>
+            <dd id="val-gates">--</dd>
+          </div>
+          <div>
+            <dt>SpotApi 可用性 (ekdv.a)</dt>
+            <dd id="val-spotapi">--</dd>
+          </div>
+          <div>
+            <dt>账号 Find Hub 网络</dt>
+            <dd id="val-network">--</dd>
+          </div>
+          <div>
+            <dt>最近 UI / 配对结果</dt>
+            <dd id="val-pairing">--</dd>
+          </div>
+        </dl>
+
+        <div class="action-row">
+          <button id="btn-install-apk" class="btn primary" type="button">安装/更新模块 APK</button>
+          <button id="btn-restart-gms" class="btn" type="button">重启 GMS 服务</button>
+          <button id="btn-open-findhub" class="btn" type="button">打开 Find Hub</button>
+        </div>
+      </article>
+
+      <article class="card">
+        <div class="card-head">
+          <div>
+            <h2>UWB 硬件与地区限制</h2>
+            <p class="card-sub">检测 Pixel UWB 芯片、SELinux 标签与 Ranging 服务状态</p>
+          </div>
+          <span class="badge" id="badge-uwb">检测中</span>
+        </div>
+
+        <dl class="kv-grid">
+          <div>
+            <dt>硬件 / 系统开关</dt>
+            <dd id="val-uwb-state">--</dd>
+          </div>
+          <div>
+            <dt>当前 UWB 国家码</dt>
+            <dd id="val-uwb-cc">--</dd>
+          </div>
+          <div>
+            <dt>regions.conf 标签</dt>
+            <dd id="val-uwb-se">--</dd>
+          </div>
+          <div>
+            <dt>Ranging UWB 能力</dt>
+            <dd id="val-uwb-ranging">--</dd>
+          </div>
+        </dl>
+
+        <div class="action-row">
+          <button id="btn-fix-uwb" class="btn primary" type="button">修复 SELinux 并启用 UWB</button>
+          <button id="btn-toggle-uwb" class="btn" type="button">启用 UWB</button>
+        </div>
+
+        <div class="cc-bar">
+          <span class="cc-label">国家码测试覆盖：</span>
+          <div class="cc-buttons">
+            <button class="chip" data-cc="US" type="button">US</button>
+            <button class="chip" data-cc="GB" type="button">GB</button>
+            <button class="chip" data-cc="JP" type="button">JP</button>
+            <button class="chip" data-cc="auto" type="button">恢复自动</button>
+          </div>
+        </div>
+      </article>
+
+      <article class="card">
+        <div class="card-head">
+          <div>
+            <h2>实时诊断日志</h2>
+            <p class="card-sub">来自 LSPosed 模块日志与 Android UWB/HAL 系统日志</p>
+          </div>
+          <div class="tab-group" role="tablist">
+            <button id="tab-lspd" class="tab active" type="button" role="tab">LSPosed</button>
+            <button id="tab-uwb" class="tab" type="button" role="tab">UWB HAL</button>
+          </div>
+        </div>
+
+        <pre id="log-view" class="log-view">正在读取日志...</pre>
+
+        <div class="action-row">
+          <button id="btn-copy-log" class="btn" type="button">复制当前日志</button>
+          <button id="btn-clear-bridge" class="btn" type="button">清空输出缓冲</button>
+        </div>
+      </article>
+    </main>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="./app.js"></script>
+</body>
+</html>

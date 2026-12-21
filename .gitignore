@@ -1,0 +1,8 @@
+build/
+dist/
+ksu/FineTrackSpotUnlock.apk
+*.keystore
+*.jks
+*.idsig
+.DS_Store
+Thumbs.db

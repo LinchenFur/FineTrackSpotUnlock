@@ -1,0 +1,6 @@
+id=finetrack_spot_unlock
+name=FineTrack SPOT Unlock
+version=v1.7
+versionCode=8
+author=LinchenFur
+description=Unlock Google Find Hub & Fast Pair SPOT tracker pairing in restricted regions via LSPosed, with KernelSU WebUI diagnostics and UWB SELinux helper.
